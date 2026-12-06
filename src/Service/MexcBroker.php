@@ -14,6 +14,7 @@ use Wexample\SymfonyRemoteMarketBroker\Class\BrokerFees;
 use Wexample\SymfonyRemoteMarketBroker\Enum\FillSide;
 use Wexample\SymfonyRemoteMarketBroker\Enum\MarketKind;
 use Wexample\SymfonyRemoteMarketBroker\Exception\BrokerException;
+use Wexample\SymfonyRemoteMarketBroker\Exception\BrokerNotConfiguredException;
 use Wexample\SymfonyRemoteMarketBroker\Helper\DecimalHelper;
 use Wexample\SymfonyRemoteMarketBroker\Interface\AccountBalanceReaderInterface;
 use Wexample\SymfonyRemoteMarketBroker\Interface\FeeReaderInterface;
@@ -207,7 +208,7 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
         array $query = []
     ): array {
         if (! $this->isConfigured()) {
-            throw new BrokerException('MEXC is not configured: an API key and its secret are needed to read the account.');
+            throw new BrokerNotConfiguredException('MEXC is not configured: an API key and its secret are needed to read the account.');
         }
         $query['timestamp'] = (int) (microtime(true) * 1000);
         $text = http_build_query($query);
