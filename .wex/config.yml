@@ -2,6 +2,6 @@ domain: symfony-remote-market-broker-mexc.wex
 global:
   name: symfony-remote-market-broker-mexc
   type: php-package
-  version: 1.0.0
+  version: 1.0.1
 wex:
   version: 6.0.188
