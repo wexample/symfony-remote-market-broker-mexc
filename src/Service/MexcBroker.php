@@ -95,6 +95,7 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
             $price = in_array($asset, self::DOLLARS, true) ? 1.0 : (isset($prices[$asset.self::QUOTE]) ? (float) $prices[$asset.self::QUOTE] : null);
             if (null === $price) {
                 $unpriced[] = $asset;
+
                 continue;
             }
             $equity += ($amount['free'] + $amount['locked']) * $price;
@@ -233,6 +234,7 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
         if (null === $this->httpClient) {
             throw new BrokerException('MEXC cannot be asked: no HTTP client.');
         }
+
         try {
             $response = $this->httpClient->request('GET', rtrim($url, '/').$path, ['query' => $query, 'headers' => $headers]);
             if (200 !== $response->getStatusCode()) {
