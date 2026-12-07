@@ -11,6 +11,7 @@ use Wexample\PhpRemote\Interface\RemoteInterface;
 use Wexample\SymfonyRemoteMarketBroker\Class\AccountBalance;
 use Wexample\SymfonyRemoteMarketBroker\Class\AccountFill;
 use Wexample\SymfonyRemoteMarketBroker\Class\BrokerFees;
+use Wexample\SymfonyRemoteMarketBroker\Class\ListedMarket;
 use Wexample\SymfonyRemoteMarketBroker\Enum\FillSide;
 use Wexample\SymfonyRemoteMarketBroker\Enum\MarketKind;
 use Wexample\SymfonyRemoteMarketBroker\Exception\BrokerException;
@@ -19,6 +20,7 @@ use Wexample\SymfonyRemoteMarketBroker\Helper\DecimalHelper;
 use Wexample\SymfonyRemoteMarketBroker\Interface\AccountBalanceReaderInterface;
 use Wexample\SymfonyRemoteMarketBroker\Interface\FeeReaderInterface;
 use Wexample\SymfonyRemoteMarketBroker\Interface\FillReaderInterface;
+use Wexample\SymfonyRemoteMarketBroker\Interface\MarketListReaderInterface;
 use Wexample\SymfonyRemoteMarketBroker\Interface\PriceReaderInterface;
 
 /**
@@ -32,8 +34,12 @@ use Wexample\SymfonyRemoteMarketBroker\Interface\PriceReaderInterface;
  * balance's data. Its fills are asked a market at a time, MEXC's API asking
  * for the symbol: those of the assets it still holds, against USDT. Its
  * futures account is not read.
+ *
+ * Its markets are public too: its spot pairs open to trading (`exchangeInfo`),
+ * their smallest order in the quote, and its perpetuals open, in contracts
+ * brought to their asset.
  */
-class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, FeeReaderInterface, PriceReaderInterface, RemoteInterface
+class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, FeeReaderInterface, PriceReaderInterface, MarketListReaderInterface, RemoteInterface
 {
     public const string DEFAULT_URL = 'https://api.mexc.com';
 
@@ -145,6 +151,44 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
         usort($fills, static fn (AccountFill $first, AccountFill $second): int => $first->dateExecuted <=> $second->dateExecuted);
 
         return $fills;
+    }
+
+    public function readMarkets(): array
+    {
+        $markets = [];
+        foreach ($this->request($this->url, '/api/v3/exchangeInfo')['symbols'] ?? [] as $pair) {
+            if ('1' !== (string) ($pair['status'] ?? '') || ! ($pair['isSpotTradingAllowed'] ?? false)) {
+                continue;
+            }
+            // MEXC names the smallest order's value, in the quote, its quote amount's precision.
+            $markets[] = new ListedMarket($pair['symbol'], $pair['baseAsset'], $pair['quoteAsset'], MarketKind::Spot, self::decimal($pair['quoteAmountPrecision'] ?? null), null, self::decimal($pair['baseSizePrecision'] ?? null), data: $pair);
+        }
+        foreach ($this->request(self::CONTRACT_URL, '/api/v1/contract/detail')['data'] ?? [] as $contract) {
+            if (0 !== (int) ($contract['state'] ?? -1)) {
+                continue;
+            }
+            $size = (float) ($contract['contractSize'] ?? 1);
+            $markets[] = new ListedMarket(
+                $contract['symbol'],
+                $contract['baseCoin'],
+                $contract['quoteCoin'],
+                MarketKind::Perpetual,
+                null,
+                DecimalHelper::fromFloat((float) ($contract['minVol'] ?? 0) * $size),
+                DecimalHelper::fromFloat((float) ($contract['volUnit'] ?? 0) * $size),
+                isset($contract['priceUnit']) ? DecimalHelper::fromFloat((float) $contract['priceUnit']) : null,
+                isset($contract['maxLeverage']) ? (float) $contract['maxLeverage'] : null,
+                $contract,
+            );
+        }
+
+        return $markets;
+    }
+
+    /** A decimal MEXC sends, or null for the empty text it sends for a value it has not. */
+    private static function decimal(mixed $value): ?string
+    {
+        return null === $value || '' === $value ? null : (string) $value;
     }
 
     public function readFees(MarketKind $kind): BrokerFees

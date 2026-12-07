@@ -89,6 +89,22 @@ class MexcBrokerTest extends TestCase
         $this->broker([new MockResponse('{"code":-1121,"msg":"Invalid symbol."}', ['http_code' => 400])])->readPrice('NOPEUSDT');
     }
 
+    public function testItsMarketsAreItsSpotPairsOpenAndItsPerpetualsInTheirAsset(): void
+    {
+        $markets = $this->broker([
+            ['symbols' => [
+                ['symbol' => 'BTCUSDT', 'status' => '1', 'isSpotTradingAllowed' => true, 'baseAsset' => 'BTC', 'quoteAsset' => 'USDT', 'quoteAmountPrecision' => '1', 'baseSizePrecision' => '0.000001'],
+                ['symbol' => 'OLDUSDT', 'status' => '2', 'isSpotTradingAllowed' => true, 'baseAsset' => 'OLD', 'quoteAsset' => 'USDT'],
+            ]],
+            ['data' => [['symbol' => 'BTC_USDT', 'baseCoin' => 'BTC', 'quoteCoin' => 'USDT', 'contractSize' => 0.0001, 'minVol' => 1, 'volUnit' => 1, 'priceUnit' => 0.1, 'maxLeverage' => 500, 'state' => 0]]],
+        ], '', '')->readMarkets();
+
+        $this->assertCount(2, $markets);
+        $this->assertSame(['BTCUSDT', MarketKind::Spot, '1', '0.000001'], [$markets[0]->symbol, $markets[0]->kind, $markets[0]->minNotional, $markets[0]->quantityStep]);
+        $this->assertSame(['BTC_USDT', MarketKind::Perpetual, '0.0001', '0.1', 500.0], [$markets[1]->symbol, $markets[1]->kind, $markets[1]->minQuantity, $markets[1]->priceStep, $markets[1]->maxLeverage]);
+    }
+
+
     /**
      * @param list<mixed> $answers each a body to send as JSON, or a MockResponse
      */
