@@ -1,6 +1,6 @@
 # symfony-remote-market-broker-mexc
 
-Version: 3.0.1
+Version: 3.0.2
 
 MEXC for symfony-remote-market-broker: a spot account's worth and fills read with its key, its markets' fees and prices read without
 
