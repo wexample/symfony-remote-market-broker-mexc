@@ -90,6 +90,14 @@ class MexcBroker extends AbstractHttpBroker implements AccountBalanceReaderInter
         return '' === (string) $this->apiKey || '' === (string) $this->apiSecret ? 'No MEXC API key or secret: fees and prices only.' : null;
     }
 
+    /**
+     * The key goes as a header and the secret signs the address; named for an answer that would quote them.
+     */
+    protected function getSecrets(): array
+    {
+        return [$this->apiKey, $this->apiSecret];
+    }
+
     protected function getTitle(): string
     {
         return 'MEXC';
