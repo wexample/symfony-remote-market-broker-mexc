@@ -4,6 +4,8 @@ namespace Wexample\SymfonyRemoteMarketBrokerMexc\DependencyInjection;
 
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Wexample\SymfonyHelpers\DependencyInjection\AbstractWexampleSymfonyExtension;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
+use Wexample\SymfonyRemoteMarketBrokerMexc\Service\MexcBroker;
 
 class WexampleSymfonyRemoteMarketBrokerMexcExtension extends AbstractWexampleSymfonyExtension
 {
@@ -20,5 +22,8 @@ class WexampleSymfonyRemoteMarketBrokerMexcExtension extends AbstractWexampleSym
             __DIR__,
             $container
         );
+
+        $container->getDefinition(MexcBroker::class)
+            ->setArgument('$options', ClientOptionsConfigHelper::createDefinition($config['options']));
     }
 }

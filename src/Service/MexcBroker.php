@@ -4,10 +4,11 @@ namespace Wexample\SymfonyRemoteMarketBrokerMexc\Service;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Class\RemoteStatus;
-use Wexample\PhpRemote\Interface\RemoteInterface;
+use Wexample\SymfonyRemoteMarketBroker\Class\AbstractHttpBroker;
 use Wexample\SymfonyRemoteMarketBroker\Class\AccountBalance;
 use Wexample\SymfonyRemoteMarketBroker\Class\AccountFill;
 use Wexample\SymfonyRemoteMarketBroker\Class\BrokerFees;
@@ -39,8 +40,12 @@ use Wexample\SymfonyRemoteMarketBroker\Interface\PriceReaderInterface;
  * their smallest order in the quote, and its perpetuals open, in contracts
  * brought to their asset.
  */
-class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, FeeReaderInterface, PriceReaderInterface, MarketListReaderInterface, RemoteInterface
+class MexcBroker extends AbstractHttpBroker implements AccountBalanceReaderInterface, FillReaderInterface, FeeReaderInterface, PriceReaderInterface, MarketListReaderInterface
 {
+    public const string NAME = 'mexc';
+
+    public const string KEY = 'market_broker_mexc';
+
     public const string DEFAULT_URL = 'https://api.mexc.com';
 
     public const string CONTRACT_URL = 'https://contract.mexc.com';
@@ -56,21 +61,23 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
     private const string PERPETUAL_REFERENCE = 'BTC_USDT';
 
     public function __construct(
-        private readonly ?HttpClientInterface $httpClient = null,
+        HttpClientInterface $httpClient,
         private readonly string $url = self::DEFAULT_URL,
         private readonly ?string $apiKey = null,
         private readonly ?string $apiSecret = null,
+        ClientOptions $options = new ClientOptions(),
     ) {
+        parent::__construct($httpClient, $options);
     }
 
     public function getName(): string
     {
-        return 'mexc';
+        return self::NAME;
     }
 
     public function getKey(): string
     {
-        return 'market_broker_mexc';
+        return self::KEY;
     }
 
     public function getLabel(): string
@@ -78,11 +85,18 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
         return 'MEXC account';
     }
 
-    public function checkStatus(): RemoteStatus
+    protected function getUnconfiguredReason(): ?string
     {
-        if (! $this->isConfigured()) {
-            return RemoteStatus::unconfigured('No MEXC API key or secret: fees and prices only.');
-        }
+        return '' === (string) $this->apiKey || '' === (string) $this->apiSecret ? 'No MEXC API key or secret: fees and prices only.' : null;
+    }
+
+    protected function getTitle(): string
+    {
+        return 'MEXC';
+    }
+
+    protected function probe(): RemoteStatus
+    {
         $account = $this->signed('/api/v3/account');
 
         // A key that may trade or withdraw works as well, but holds more than this needs.
@@ -94,7 +108,7 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
     public function readBalance(): AccountBalance
     {
         $held = $this->held();
-        $prices = array_column($this->request($this->url, '/api/v3/ticker/price'), 'price', 'symbol');
+        $prices = array_column($this->ask($this->url, '/api/v3/ticker/price'), 'price', 'symbol');
         $equity = 0.0;
         $unpriced = [];
         foreach ($held as $asset => $amount) {
@@ -156,14 +170,14 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
     public function readMarkets(): array
     {
         $markets = [];
-        foreach ($this->request($this->url, '/api/v3/exchangeInfo')['symbols'] ?? [] as $pair) {
+        foreach ($this->ask($this->url, '/api/v3/exchangeInfo')['symbols'] ?? [] as $pair) {
             if ('1' !== (string) ($pair['status'] ?? '') || ! ($pair['isSpotTradingAllowed'] ?? false)) {
                 continue;
             }
             // MEXC names the smallest order's value, in the quote, its quote amount's precision.
             $markets[] = new ListedMarket($pair['symbol'], $pair['baseAsset'], $pair['quoteAsset'], MarketKind::Spot, self::decimal($pair['quoteAmountPrecision'] ?? null), null, self::decimal($pair['baseSizePrecision'] ?? null), data: $pair);
         }
-        foreach ($this->request(self::CONTRACT_URL, '/api/v1/contract/detail')['data'] ?? [] as $contract) {
+        foreach ($this->ask(self::CONTRACT_URL, '/api/v1/contract/detail')['data'] ?? [] as $contract) {
             if (0 !== (int) ($contract['state'] ?? -1)) {
                 continue;
             }
@@ -194,13 +208,13 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
     public function readFees(MarketKind $kind): BrokerFees
     {
         if (MarketKind::Spot === $kind) {
-            $market = $this->request($this->url, '/api/v3/exchangeInfo', ['symbol' => self::SPOT_REFERENCE])['symbols'][0]
+            $market = $this->ask($this->url, '/api/v3/exchangeInfo', ['symbol' => self::SPOT_REFERENCE])['symbols'][0]
                 ?? throw new BrokerException('MEXC answered no spot market.');
 
             return new BrokerFees((float) $market['makerCommission'], (float) $market['takerCommission'], self::QUOTE);
         }
         if (MarketKind::Perpetual === $kind) {
-            $contract = $this->request(self::CONTRACT_URL, '/api/v1/contract/detail', ['symbol' => self::PERPETUAL_REFERENCE])['data']
+            $contract = $this->ask(self::CONTRACT_URL, '/api/v1/contract/detail', ['symbol' => self::PERPETUAL_REFERENCE])['data']
                 ?? throw new BrokerException('MEXC answered no contract.');
 
             return new BrokerFees((float) $contract['makerFeeRate'], (float) $contract['takerFeeRate'], self::QUOTE);
@@ -213,12 +227,12 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
     {
         // A perpetual is `BTC_USDT`; a spot market `BTCUSDT`.
         if (str_contains($symbol, '_')) {
-            $price = $this->request(self::CONTRACT_URL, '/api/v1/contract/ticker', ['symbol' => $symbol])['data']['lastPrice'] ?? null;
+            $price = $this->ask(self::CONTRACT_URL, '/api/v1/contract/ticker', ['symbol' => $symbol])['data']['lastPrice'] ?? null;
 
             return null === $price ? throw new BrokerException(sprintf('MEXC has no contract %s.', $symbol)) : DecimalHelper::fromFloat((float) $price);
         }
 
-        return (string) ($this->request($this->url, '/api/v3/ticker/price', ['symbol' => $symbol])['price']
+        return (string) ($this->ask($this->url, '/api/v3/ticker/price', ['symbol' => $symbol])['price']
             ?? throw new BrokerException(sprintf('MEXC has no market %s.', $symbol)));
     }
 
@@ -258,7 +272,7 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
         $query['timestamp'] = (int) (microtime(true) * 1000);
         $text = http_build_query($query);
 
-        return $this->request($this->url, $path.'?'.$text.'&signature='.hash_hmac('sha256', $text, (string) $this->apiSecret), [], ['X-MEXC-APIKEY' => $this->apiKey]);
+        return $this->ask($this->url, $path.'?'.$text.'&signature='.hash_hmac('sha256', $text, (string) $this->apiSecret), [], ['X-MEXC-APIKEY' => $this->apiKey]);
     }
 
     /**
@@ -269,30 +283,12 @@ class MexcBroker implements AccountBalanceReaderInterface, FillReaderInterface, 
      *
      * @throws BrokerException out of reach, or refused
      */
-    private function request(
+    private function ask(
         string $url,
         string $path,
         array $query = [],
         array $headers = []
     ): array {
-        if (null === $this->httpClient) {
-            throw new BrokerException('MEXC cannot be asked: no HTTP client.');
-        }
-
-        try {
-            $response = $this->httpClient->request('GET', rtrim($url, '/').$path, ['query' => $query, 'headers' => $headers]);
-            if (200 !== $response->getStatusCode()) {
-                throw new BrokerException(sprintf('MEXC refused %s: HTTP %d %s', strstr($path.'?', '?', true), $response->getStatusCode(), $response->getContent(false)));
-            }
-
-            return $response->toArray();
-        } catch (ExceptionInterface $exception) {
-            throw new BrokerException('MEXC is out of reach: '.$exception->getMessage(), 0, $exception);
-        }
-    }
-
-    private function isConfigured(): bool
-    {
-        return null !== $this->httpClient && '' !== (string) $this->apiKey && '' !== (string) $this->apiSecret;
+        return $this->request('GET', rtrim($url, '/').$path, ['query' => $query, 'headers' => $headers], fn (ResponseInterface $response): array => $this->readAnswer($response, strstr($path.'?', '?', true)));
     }
 }

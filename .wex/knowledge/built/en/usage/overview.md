@@ -8,6 +8,8 @@ wexample_symfony_remote_market_broker_mexc:
 
 The key defaults to the `MEXC_API_KEY` and `MEXC_API_SECRET` environment variables. Without it the account reads Unconfigured and is not read; fees and prices are, all the same.
 
+`options` takes php-api's `ClientOptions`, as every remote of symfony-remote does (`timeout`, in seconds). A signed request is signed once: keep `retries` at zero, or its delay short.
+
 ## What it reads
 
 `MexcBroker` (named `mexc`):

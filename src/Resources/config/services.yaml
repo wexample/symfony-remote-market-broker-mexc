@@ -6,7 +6,6 @@ services:
 
     Wexample\SymfonyRemoteMarketBrokerMexc\Service\MexcBroker:
         arguments:
-            $httpClient: '@?http_client'
             $url: '%wexample_symfony_remote_market_broker_mexc.url%'
             $apiKey: '%wexample_symfony_remote_market_broker_mexc.api_key%'
             $apiSecret: '%wexample_symfony_remote_market_broker_mexc.api_secret%'
