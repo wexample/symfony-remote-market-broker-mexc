@@ -1,7 +1,7 @@
 {
   "name": "wexample/symfony-remote-market-broker-mexc",
   "description": "MEXC for symfony-remote-market-broker: a spot account's worth and fills read with its key, its markets' fees and prices read without",
-  "version": "3.0.6",
+  "version": "4.0.0",
   "type": "library",
   "license": "MIT",
   "autoload": {
@@ -23,11 +23,11 @@
   "require": {
     "php": ">=8.5",
     "symfony/http-client": "^7.4 || ^8.0",
-    "wexample/php-api": ">=5.1.0",
-    "wexample/php-remote": ">=4.0.0",
+    "wexample/php-api": ">=6.0.0",
+    "wexample/php-remote": ">=5.0.0",
     "wexample/symfony-helpers": ">=20.0.0",
-    "wexample/symfony-remote": ">=2.4.0",
-    "wexample/symfony-remote-market-broker": ">=2.6.0"
+    "wexample/symfony-remote": ">=3.0.0",
+    "wexample/symfony-remote-market-broker": ">=3.0.0"
   },
   "require-dev": {
     "phpunit/phpunit": "^13"
