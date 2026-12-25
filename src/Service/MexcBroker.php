@@ -297,6 +297,18 @@ class MexcBroker extends AbstractHttpBroker implements AccountBalanceReaderInter
         array $query = [],
         array $headers = []
     ): array {
-        return $this->request('GET', rtrim($url, '/').$path, ['query' => $query, 'headers' => $headers], fn (ResponseInterface $response): array => $this->readAnswer($response, strstr($path.'?', '?', true)));
+        $subject = strstr($path.'?', '?', true);
+
+        return $this->request('GET', rtrim($url, '/').$path, ['query' => $query, 'headers' => $headers], function (ResponseInterface $response) use ($url, $subject): array {
+            $answer = $this->readAnswer($response, $subject);
+
+            // The contract API says a refusal in its body — `success` false, a code and a message —: read as an
+            // answer, it would be one holding nothing.
+            if (self::CONTRACT_URL === $url && false === ($answer['success'] ?? null)) {
+                throw new BrokerException(sprintf('MEXC refused %s: %s %s', $subject, $answer['code'] ?? '?', $answer['message'] ?? ''));
+            }
+
+            return $answer;
+        });
     }
 }

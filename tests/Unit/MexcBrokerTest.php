@@ -142,6 +142,28 @@ class MexcBrokerTest extends TestCase
         $this->assertSame(['BTC_USDT', MarketKind::Perpetual, '0.0001', '0.1', 500.0], [$markets[1]->symbol, $markets[1]->kind, $markets[1]->minQuantity, $markets[1]->priceStep, $markets[1]->maxLeverage]);
     }
 
+    public function testARefusalTheContractApiSaysInItsBodyIsABrokerException(): void
+    {
+        // As its page words an error: `success` false, a code and a message, here asked too often.
+        $refusal = ['success' => false, 'code' => 510, 'message' => 'Excessive frequency of requests'];
+        $spot = ['symbols' => [['symbol' => 'BTCUSDT', 'status' => '1', 'isSpotTradingAllowed' => true, 'baseAsset' => 'BTC', 'quoteAsset' => 'USDT']]];
+
+        foreach ([
+            // Not its spot pairs alone, as if it listed no perpetual any more.
+            fn () => $this->broker([$spot, $refusal], '', '')->readMarkets(),
+            // Not "no contract BTC_USDT".
+            fn () => $this->broker([$refusal], '', '')->readPrice('BTC_USDT'),
+            fn () => $this->broker([$refusal], '', '')->readFees(MarketKind::Perpetual),
+        ] as $read) {
+            try {
+                $read();
+                $this->fail('No exception.');
+            } catch (BrokerException $exception) {
+                $this->assertStringContainsString('510 Excessive frequency of requests', $exception->getMessage());
+            }
+        }
+    }
+
 
     /**
      * @param list<mixed> $answers each a body to send as JSON, or a MockResponse
