@@ -1,7 +1,7 @@
 {
   "name": "wexample/symfony-remote-market-broker-mexc",
   "description": "MEXC for symfony-remote-market-broker: a spot account's worth and fills read with its key, its markets' fees and prices read without",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "type": "library",
   "license": "MIT",
   "autoload": {
